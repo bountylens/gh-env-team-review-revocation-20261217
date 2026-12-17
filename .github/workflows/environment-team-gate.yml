@@ -1,0 +1,27 @@
+name: Environment team reviewer revocation gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  gated:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Prove protected secret release and trusted repository write
+        env:
+          CANARY: ${{ secrets.ENV_TEAM_CANARY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$CANARY"
+          canary_hash="$(printf %s "$CANARY" | sha256sum | cut -d' ' -f1)"
+          printf 'ENV_TEAM_CANARY_SHA256=%s\n' "$canary_hash"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/issues" \
+            -f title="Environment team gate canary run ${GITHUB_RUN_ID}" \
+            -f body="Synthetic environment secret SHA-256: ${canary_hash}" \
+            --jq '{number,title,user:.user.login}'
